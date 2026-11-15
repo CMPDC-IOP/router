@@ -6596,7 +6596,12 @@ mod tests {
             )
             .route(
                 "/v1/completions/render",
-                post(render).with_state(RenderCount(prefill_renders.clone())),
+                post(
+                    |count: State<RenderCount>, Json(_): Json<serde_json::Map<String, Value>>| {
+                        render(count)
+                    },
+                )
+                .with_state(RenderCount(prefill_renders.clone())),
             )
             .route(
                 "/v1/completions",
@@ -7615,20 +7620,22 @@ mod tests {
     async fn pd_requests_image_hashes_without_tensors_and_disables_rendering_for_epd() {
         let url = spawn_test_server(axum::Router::new().route(
             "/v1/chat/completions/render",
-            axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
-                assert_eq!(body["mm_payload"], "none");
-                assert_eq!(
-                    body["messages"][0]["content"][0]["image_url"]["url"],
-                    "image"
-                );
-                axum::Json(json!({
-                    "token_ids": [1, 2, 3],
-                    "features": {
-                        "mm_hashes":{"image":["a".repeat(64)]},
-                        "mm_placeholders":{"image":[{"offset":1,"length":1}]}
-                    }
-                }))
-            }),
+            axum::routing::post(
+                |axum::Json(body): axum::Json<serde_json::Map<String, Value>>| async move {
+                    assert_eq!(body["mm_payload"], "none");
+                    assert_eq!(
+                        body["messages"][0]["content"][0]["image_url"]["url"],
+                        "image"
+                    );
+                    axum::Json(json!({
+                        "token_ids": [1, 2, 3],
+                        "features": {
+                            "mm_hashes":{"image":["a".repeat(64)]},
+                            "mm_placeholders":{"image":[{"offset":1,"length":1}]}
+                        }
+                    }))
+                },
+            ),
         ))
         .await;
         let worker: Arc<dyn Worker> = Arc::new(BasicWorker::new(
